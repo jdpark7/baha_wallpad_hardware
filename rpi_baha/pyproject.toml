@@ -1,0 +1,9 @@
+[project]
+name = "wallpad_proxy"
+version = "0.1.0"
+description = "월패드 폰 (오디오 전용 MVP)"
+requires-python = ">=3.13,<4"
+
+[tool.poetry.dev-dependencies]
+# optional: pin tooling if you use Poetry locally
+pytest = "^8.0"

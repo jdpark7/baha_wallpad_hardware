@@ -1,0 +1,15 @@
+# 로컬 마이크/스피커 입출력 (PortAudio 바인딩)
+sounddevice>=0.4.6
+
+# GPIO 버튼 (응답/종료/문열림/발신). 라즈베리파이가 아닌 개발 PC에서는
+# import는 되지만 실제 핀에 접근하려는 시점에 예외가 나고, 프로그램이
+# 자동으로 키보드 입력 시뮬레이션으로 대체합니다.
+gpiozero>=2.0
+
+# 라즈베리파이 OS(Bookworm 이후)에서 gpiozero의 기본 핀 팩토리로 필요합니다.
+# 우분투/맥 등 GPIO가 없는 환경에서는 설치 실패해도 무방합니다 (키보드 모드로 대체됨).
+lgpio; platform_machine == "aarch64" or platform_machine == "armv7l"
+
+# 영상통화(실험적, PC-PC 테스트 전용 -- config.VIDEO_ENABLED/run_pc_test.py --video)를
+# 쓸 때만 필요합니다. 음성 전용으로만 쓴다면 설치 안 해도 됩니다.
+opencv-python>=4.8

@@ -98,8 +98,8 @@ class BhnpChannel(asyncio.DatagramProtocol):
 
     def send_status(self, peer_ip: str, code: int) -> None:
         """우리(월패드) 쪽에서 상태 코드를 신규 메시지로 보냄 (예: 통화 연결됨=0x08).
-        이 상대와의 BHNP template/key가 아직 config.py에 캡처돼 있지 않으면
-        (예: 새로 추가한 세대) 조용히 건너뜁니다 -- SIP 통화 자체(오디오)는
+        이 상대의 BHNP 헤더/key를 만들 수 없으면(IPTABLE.txt에 없는 IP 등)
+        조용히 건너뜁니다 -- SIP 통화 자체(오디오)는
         BHNP 없이도 동작하므로 여기서 예외를 던져 전체 콜 흐름을 막지 않습니다."""
         if peer_ip not in PEERS:
             log.debug("BHNP 상태 전송 스킵 -- 모르는 상대 %s", peer_ip)
@@ -111,8 +111,8 @@ class BhnpChannel(asyncio.DatagramProtocol):
             pkt = bhnp.build_packet(self.local_ip, peer_ip, is_ack=False, code=code, seq=seq)
         except bhnp.BhnpError as e:
             log.warning(
-                "[BHNP] %s용 template/key가 config.py에 없어 0x%02x 전송 스킵 (%s) -- "
-                "실제 캡처로 BHNP_TEMPLATES/BHNP_KEYS를 채워야 이 기능이 동작합니다",
+                "[BHNP] %s용 헤더/key를 만들 수 없어 0x%02x 전송 스킵 (%s) -- "
+                "IPTABLE.txt에 이 IP가 있는지 확인하세요",
                 PEERS[peer_ip]["name"], code, e,
             )
             return

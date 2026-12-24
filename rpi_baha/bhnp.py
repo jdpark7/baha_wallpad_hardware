@@ -15,7 +15,7 @@ import struct
 from dataclasses import dataclass
 from typing import Optional
 
-from config import BHNP_TEMPLATES, BHNP_KEYS, RESERVED_BLOCK, BHNP_CODE_NAMES
+from config import RESERVED_BLOCK, BHNP_CODE_NAMES
 from bhnp_header import make_bhnp_header, make_bhnp_key
 
 MSG_TYPE_NEW = 0x01
@@ -28,6 +28,10 @@ MAGIC = b"BHNP"
 
 class BhnpError(ValueError):
     pass
+
+
+class UnknownPeerError(BhnpError):
+    """IPTABLE.txt에도 테스트 등록에도 없는 IP라 헤더/key를 만들 수 없음."""
 
 
 @dataclass
@@ -46,22 +50,17 @@ class BhnpPacket:
 
 
 def _lookup_template(src_ip: str, dst_ip: str) -> bytes:
-    # 캡처값(또는 테스트에서 패치한 값)이 있으면 우선 사용, 없으면 IPTABLE.txt로 생성
-    if (src_ip, dst_ip) in BHNP_TEMPLATES:
-        return BHNP_TEMPLATES[(src_ip, dst_ip)]
     try:
         return make_bhnp_header(src_ip, dst_ip)
     except (KeyError, ValueError) as e:
-        raise BhnpError(f"{src_ip} -> {dst_ip} 방향 BHNP 템플릿을 만들 수 없습니다: {e}")
+        raise UnknownPeerError(f"{src_ip} -> {dst_ip} 방향 BHNP 템플릿을 만들 수 없습니다: {e}")
 
 
 def _lookup_key(src_ip: str, dst_ip: str) -> bytes:
-    if (src_ip, dst_ip) in BHNP_KEYS:
-        return BHNP_KEYS[(src_ip, dst_ip)]
     try:
         return make_bhnp_key(src_ip, dst_ip)
-    except (KeyError, ValueError):
-        raise BhnpError(f"{src_ip} -> {dst_ip} 방향 BHNP key가 config.py에 없습니다.")
+    except (KeyError, ValueError) as e:
+        raise UnknownPeerError(f"{src_ip} -> {dst_ip} 방향 BHNP key를 만들 수 없습니다: {e}")
 
 
 def _xor_bytes(a: bytes, b: bytes) -> bytes:
@@ -106,17 +105,15 @@ def parse_packet(data: bytes, src_ip: str, dst_ip: str) -> BhnpPacket:
     # 체크섬 검증 (key를 알고 있으면)
     try:
         key = _lookup_key(src_ip, dst_ip)
+    except UnknownPeerError:
+        key = None  # key를 모르는 상대면 체크섬 검증은 건너뜀
+    if key is not None:
         expected_tail = _xor_bytes(cmd, key)
         if expected_tail != tail:
             raise BhnpError(
                 f"체크섬 불일치: cmd={cmd.hex()} tail={tail.hex()} "
                 f"expected={expected_tail.hex()} (key={key.hex()})"
             )
-    except BhnpError as e:
-        if "key가 config.py에" in str(e):
-            pass  # key를 모르는 상대면 체크섬 검증은 건너뜀
-        else:
-            raise
 
     is_ack = cmd[0] == MSG_TYPE_ACK
     code = cmd[1]

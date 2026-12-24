@@ -49,13 +49,12 @@ config.CALL_TARGET_IP = PEER_IP
 config.RING_TIMEOUT_SEC = 3
 config.RTP_PORT_RANGE = (40000, 40100)
 
-_base_tpl_out = config.BHNP_TEMPLATES[("10.2.9.5", "10.0.250.1")]
-_base_tpl_in = config.BHNP_TEMPLATES[("10.0.250.1", "10.2.9.5")]
-_base_key = config.BHNP_KEYS[("10.2.9.5", "10.0.250.1")]
-config.BHNP_TEMPLATES[(WALLPAD_IP, PEER_IP)] = _base_tpl_out
-config.BHNP_TEMPLATES[(PEER_IP, WALLPAD_IP)] = _base_tpl_in
-config.BHNP_KEYS[(WALLPAD_IP, PEER_IP)] = _base_key
-config.BHNP_KEYS[(PEER_IP, WALLPAD_IP)] = _base_key
+# 루프백 IP는 IPTABLE.txt에 없으므로, 실제 장비(905호 / 경비실기)와 같은 BHNP
+# 주소로 취급하도록 등록 -> 헤더/key가 실제 캡처값과 동일하게 생성됨.
+import bhnp_header  # noqa: E402
+
+bhnp_header.register_device_as(WALLPAD_IP, "10.2.9.5")
+bhnp_header.register_device_as(PEER_IP, "10.0.250.1")
 
 from config import (  # noqa: E402
     BHNP_CODE_INIT, BHNP_CODE_CALLING, BHNP_CODE_CONNECTED, BHNP_CODE_HANGUP_SOON, BHNP_CODE_DOOR_OPEN,

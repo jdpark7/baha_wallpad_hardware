@@ -61,7 +61,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import hashlib
 import logging
 import signal
 import sys
@@ -232,21 +231,6 @@ class GuardStationSimulator:
                 return None
 
 
-def _derive_test_key(id_a: str, id_b: str) -> bytes:
-    """두 ID로부터 결정론적으로 4바이트 BHNP 체크섬 key를 만듦 (순서 무관 --
-    양쪽 PC가 --my-id/--peer-id를 서로 바꿔 넣기만 하면 같은 값이 나옴)."""
-    pair = "|".join(sorted([id_a, id_b]))
-    return hashlib.sha256(f"bhnp-pc-test-key:{pair}".encode()).digest()[:4]
-
-
-def _derive_test_template(local_id: str, remote_id: str) -> bytes:
-    """이 PC가 상대에게 보낼 때 쓰는 32바이트 BHNP 템플릿. 수신 측은 magic
-    바이트(BHNP)만 확인하고 템플릿 내용 자체는 검사하지 않으므로(bhnp.py 참고),
-    각자 자기 발신 방향 템플릿만 있으면 되고 서로 맞출 필요는 없습니다."""
-    h = hashlib.sha256(f"bhnp-pc-test-template:{local_id}:{remote_id}".encode()).digest()
-    return b"BHNP0.0a" + h[:24]
-
-
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="PC-PC 실네트워크 월패드 프로토콜 테스트 도구",
@@ -355,10 +339,11 @@ def build_app(args: argparse.Namespace):
     config.VIDEO_FPS = args.video_fps
     config.VIDEO_JPEG_QUALITY = args.video_quality
 
-    config.BHNP_TEMPLATES[(args.my_ip, args.peer_ip)] = _derive_test_template(args.my_id, args.peer_id)
-    key = _derive_test_key(args.my_id, args.peer_id)
-    config.BHNP_KEYS[(args.my_ip, args.peer_ip)] = key
-    config.BHNP_KEYS[(args.peer_ip, args.my_ip)] = key
+    # 테스트 PC IP는 IPTABLE.txt에 없으므로 --my-id/--peer-id를 BHNP 주소로 등록.
+    # 헤더/key는 bhnp_header가 생성하며, key는 두 주소의 XOR이라 양쪽 PC에서 같은 값이 나옴.
+    import bhnp_header
+    bhnp_header.register_test_device(args.my_ip, args.my_id)
+    bhnp_header.register_test_device(args.peer_ip, args.peer_id)
 
     import wallpad_ua  # config 패치 이후에 import
 

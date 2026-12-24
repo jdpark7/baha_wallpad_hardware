@@ -1,7 +1,7 @@
 """
 BHNP 32바이트 헤더 템플릿 / 체크섬 key 생성기.
 
-캡처한 6개 템플릿(config.BHNP_TEMPLATES)을 분석한 결과, 헤더는 다음 규칙으로
+캡처한 6개 템플릿(CAPTURED_SAMPLES)을 분석한 결과, 헤더는 다음 규칙으로
 만들어집니다 (6개 모두 이 규칙으로 재현되는 것을 확인함 -- verify_captured() 참고):
 
     [0:8]   b"BHNP0.0a"
@@ -32,6 +32,20 @@ from functools import lru_cache, reduce
 IPTABLE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "IPTABLE.txt")
 
 HEADER_PREFIX = b"BHNP0.0a"
+
+# Wireshark로 캡처한 원본 (src_ip, dst_ip) -> (헤더 hex, key hex). 생성 규칙 검증용.
+CAPTURED_SAMPLES = {
+    ("10.2.9.5", "10.0.250.1"): ("42484e50302e3061303030303030303047503030303030303031303130393035", "050e7e35"),
+    ("10.0.250.1", "10.2.9.5"): ("42484e50302e3061303030303031303130393035303030303030303047503030", "050e7e35"),
+    ("10.0.100.9", "10.0.250.1"): ("42484e50302e306130303030303030304750303030303030303130314c503039", "79677e39"),
+    ("10.0.250.1", "10.0.100.9"): ("42484e50302e306130303030303130314c503039303030303030303047503030", "79677e39"),
+    ("10.0.100.9", "10.2.9.5"): ("42484e50302e306130303030303130313039303530303030303130314c503039", "0e0f7e3d"),
+    ("10.2.9.5", "10.0.100.9"): ("42484e50302e306130303030303130314c503039303030303031303130393035", "0e0f7e3d"),
+}
+
+# IPTABLE.txt에 없는 IP(루프백 테스트, PC-PC 테스트 등)용 주소 필드 오버라이드.
+# register_device_as() / register_test_device()로만 채웁니다. 값은 12바이트 주소 필드.
+_extra_fields: dict[str, bytes] = {}
 
 
 @dataclass(frozen=True)
@@ -97,6 +111,27 @@ def load_iptable(path: str = IPTABLE_PATH) -> dict[str, Device]:
     return devices
 
 
+def register_device_as(ip: str, like_ip: str) -> None:
+    """테스트용: ip를 IPTABLE의 like_ip 장비와 같은 주소 필드로 취급.
+    예) register_device_as("127.0.0.1", "10.2.9.5")  # 루프백을 905호처럼"""
+    _extra_fields[ip] = lookup_device(like_ip).bhnp_field
+
+
+def register_test_device(ip: str, device_id: str) -> None:
+    """테스트용: IPTABLE에 없는 ip에 임의 ID(최대 12자 ASCII)를 붙임.
+    12자 미만이면 앞을 '0'으로 채움 (8자리 ID면 실제 규칙 "0000"+ID와 동일)."""
+    field = device_id.rjust(12, "0").encode("ascii")
+    if len(field) != 12:
+        raise ValueError(f"device_id는 12자 이하 ASCII여야 합니다: {device_id!r}")
+    _extra_fields[ip] = field
+
+
+def _address_field(ip: str) -> bytes:
+    if ip in _extra_fields:
+        return _extra_fields[ip]
+    return lookup_device(ip).bhnp_field
+
+
 def lookup_device(ip: str) -> Device:
     try:
         return load_iptable()[ip]
@@ -106,7 +141,7 @@ def lookup_device(ip: str) -> Device:
 
 def make_bhnp_header(src_ip: str, dst_ip: str) -> bytes:
     """src_ip -> dst_ip 방향 BHNP 32바이트 헤더 템플릿 생성."""
-    header = HEADER_PREFIX + lookup_device(dst_ip).bhnp_field + lookup_device(src_ip).bhnp_field
+    header = HEADER_PREFIX + _address_field(dst_ip) + _address_field(src_ip)
     assert len(header) == 32
     return header
 
@@ -123,13 +158,11 @@ def make_bhnp_key(src_ip: str, dst_ip: str) -> bytes:
 
 
 def verify_captured() -> None:
-    """config.py의 캡처 템플릿/key와 생성 결과가 일치하는지 확인."""
-    from config import BHNP_TEMPLATES, BHNP_KEYS
-
-    for (src, dst), tpl in BHNP_TEMPLATES.items():
+    """캡처 원본(CAPTURED_SAMPLES)과 생성 결과가 일치하는지 확인."""
+    for (src, dst), (tpl_hex, key_hex) in CAPTURED_SAMPLES.items():
         gen = make_bhnp_header(src, dst)
         key = make_bhnp_key(src, dst)
-        ok = gen == tpl and key == BHNP_KEYS[(src, dst)]
+        ok = gen.hex() == tpl_hex and key.hex() == key_hex
         print(f"{'OK  ' if ok else 'FAIL'} {src:>11} -> {dst:<11} {gen.decode()} key={key.hex()}")
         assert ok
 

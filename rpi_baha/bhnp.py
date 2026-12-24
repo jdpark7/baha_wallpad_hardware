@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from config import BHNP_TEMPLATES, BHNP_KEYS, RESERVED_BLOCK, BHNP_CODE_NAMES
+from bhnp_header import make_bhnp_header, make_bhnp_key
 
 MSG_TYPE_NEW = 0x01
 MSG_TYPE_ACK = 0x10
@@ -45,19 +46,21 @@ class BhnpPacket:
 
 
 def _lookup_template(src_ip: str, dst_ip: str) -> bytes:
-    try:
+    # 캡처값(또는 테스트에서 패치한 값)이 있으면 우선 사용, 없으면 IPTABLE.txt로 생성
+    if (src_ip, dst_ip) in BHNP_TEMPLATES:
         return BHNP_TEMPLATES[(src_ip, dst_ip)]
-    except KeyError:
-        raise BhnpError(
-            f"{src_ip} -> {dst_ip} 방향 BHNP 템플릿이 config.py에 없습니다. "
-            "이 통신 쌍의 캡처를 먼저 확보해서 BHNP_TEMPLATES/BHNP_KEYS에 추가하세요."
-        )
+    try:
+        return make_bhnp_header(src_ip, dst_ip)
+    except (KeyError, ValueError) as e:
+        raise BhnpError(f"{src_ip} -> {dst_ip} 방향 BHNP 템플릿을 만들 수 없습니다: {e}")
 
 
 def _lookup_key(src_ip: str, dst_ip: str) -> bytes:
-    try:
+    if (src_ip, dst_ip) in BHNP_KEYS:
         return BHNP_KEYS[(src_ip, dst_ip)]
-    except KeyError:
+    try:
+        return make_bhnp_key(src_ip, dst_ip)
+    except (KeyError, ValueError):
         raise BhnpError(f"{src_ip} -> {dst_ip} 방향 BHNP key가 config.py에 없습니다.")
 
 

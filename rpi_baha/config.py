@@ -17,15 +17,35 @@ WALLPAD_SIP_PORT = 5060
 WALLPAD_ID = "01010905"  # SIP/BHNP 상에서 이 월패드가 자신을 지칭하는 ID (실제 캡처로 확인됨)
 
 # 인터콤 네트워크 쪽에서 이 월패드에게 말을 걸어오는(또는 이 월패드가 거는) 상대 장비들.
-# "10.2.14.2"는 다른 세대의 실물 월패드입니다 -- 세대끼리 직접 통화하는 건 지금까지
-# 캡처/확인된 정상 기능이 아니라(원래 시스템은 월패드<->경비실기/로비폰만 캡처됨),
-# 실물 장비가 우리 INVITE를 받아줄지는 실험/검증이 필요합니다. id="01011402"도
-# "0101"+3번째 옥텟(2자리)+4번째 옥텟(2자리)" 패턴으로 추정한 값이라 확인된 값이 아닙니다.
-PEERS = {
+# 세대끼리 직접 통화하는 건 지금까지 캡처/확인된 기능이 아니라(원래 시스템은
+# 월패드<->경비실기/로비폰만 캡처됨), 실물 세대 월패드가 우리 INVITE를 받아줄지는
+# 실험/검증이 필요합니다. 세대 ID는 "동(4자리)+호(4자리)" 규칙(예: 101동 1402호 ->
+# "01011402")으로 생성하며, BHNP 헤더 규칙과 같은 규칙입니다 (bhnp_header.py 참고).
+#
+# IPTABLE.txt에 있는 장비(WP/LP/GP)를 모두 자동 등록합니다 (자기 자신 WALLPAD_IP와,
+# BHNP 주소 규칙을 모르는 TV는 제외). 아래 PEERS_MANUAL은 캡처로 확인된 값이라
+# 자동 생성값보다 우선합니다. PEERS에 등록된 IP만 INVITE/BHNP를 받아주므로, 이제
+# IPTABLE에 있는 모든 세대/로비폰/경비실기로부터의 착신도 허용된다는 점에 유의하세요.
+PEERS_MANUAL = {
     "10.0.250.1": {"name": "경비실기", "id": "00000000"},
     "10.0.100.9": {"name": "로비폰", "id": "0101LP09"},
-    "10.2.14.2": {"name": "세대(10.2.14.2)", "id": "01011402"},
 }
+
+
+def _build_peers() -> dict:
+    from bhnp_header import load_iptable
+
+    peers = {}
+    for ip, dev in load_iptable().items():
+        if ip == WALLPAD_IP or dev.kind not in ("WP", "LP", "GP"):
+            continue
+        peers[ip] = {"name": dev.display_name, "id": dev.sip_id, "kind": dev.kind}
+    for ip, info in PEERS_MANUAL.items():
+        peers[ip] = {**peers.get(ip, {}), **info}
+    return peers
+
+
+PEERS = _build_peers()
 
 # 인터콤 상대(경비실기/로비폰 등)가 SIP를 듣고 있을 것으로 가정하는 포트.
 # 세대에서 먼저 거는 아웃바운드 통화(발신 버튼)에 사용합니다.
